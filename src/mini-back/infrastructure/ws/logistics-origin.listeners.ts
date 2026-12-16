@@ -122,7 +122,6 @@ export function registerLogisticsOriginListeners(
             : cmd,
         );
       }
-
       const newCommand = {
         id: data.command.commandId,
         createdAt: data.command.createdAt ?? new Date().toISOString(),
