@@ -17,6 +17,7 @@
     "dexie": "^4.4.7",
     "dexie-react-hooks": "^4.4.0",
     "immer": "^11.2.14",
+    "leaflet-geosearch": "^5.4.0",
     "lucide-react": "^1.93.0",
     "next": "16.5.2",
     "react": "19.3.1",

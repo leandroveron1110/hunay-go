@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Bike,
   Building2,
+  Calculator,
   FileText,
   Loader2,
   MapPin,
@@ -11,19 +12,189 @@ import {
   Plus,
   X,
 } from "lucide-react";
+import { EsriProvider } from "leaflet-geosearch";
 import { searchLocation } from "@/utils/search-location";
 import type { LocationSuggestion } from "@/utils/delivery.types";
+import { apiPost } from "@/lib/apiFetch";
+
+export interface Coordinates {
+  latitude: number;
+  longitude: number;
+}
+
+export type GeocodeResult =
+  | {
+      success: true;
+      coordinates: Coordinates;
+    }
+  | {
+      success: false;
+      reason: "EMPTY" | "NOT_FOUND" | "ERROR";
+    };
+
+export type DemandLevel = "NORMAL" | "ELEVATED" | "HIGH" | "CRITICAL";
+export type WeatherLevel = "NORMAL" | "ADVERSE" | "VERY_ADVERSE";
+export type DistanceCalculationMethod = "OSRM" | "HAVERSINE";
+
+export interface PricingConditionsInput {
+  demandLevel?: DemandLevel;
+  weatherLevel?: WeatherLevel;
+  serviceSuspended?: boolean;
+}
+
+export interface FetchDeliveryQuoteRequest {
+  origin: Coordinates;
+  destination: Coordinates;
+  conditions?: PricingConditionsInput;
+}
+
+export interface FetchDeliveryQuoteResponse {
+  price: number;
+  basePrice: number;
+  distanceKm: number;
+  measuredDistanceKm: number;
+  distanceCalculationMethod: DistanceCalculationMethod;
+  distanceAdjustmentKm: number;
+  appliedAdditionalPercentage: number;
+  configVersion?: string;
+}
 
 export interface RequestCadetData {
   quantity: number;
   address: string | null;
   note: string;
+  coordinates?: Coordinates | null;
+  quote?: FetchDeliveryQuoteResponse | null;
+  price?: number | null;
+  distanceKm?: number | null;
+  destinationLatitude?: number | null;
+  destinationLongitude?: number | null;
 }
 
 interface RequestCadetModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSubmit: (data: RequestCadetData) => Promise<void>;
+  originCoordinates?: Coordinates;
+  pricingConditions?: PricingConditionsInput;
+}
+
+// Límites de Concepción del Uruguay
+const CDU_BOUNDS = {
+  minLat: -32.545,
+  maxLat: -32.425,
+  minLon: -58.32,
+  maxLon: -58.175,
+};
+
+const DEFAULT_CONDITIONS: Required<PricingConditionsInput> = {
+  demandLevel: "NORMAL",
+  weatherLevel: "NORMAL",
+  serviceSuspended: false,
+};
+
+function isInsideCduBounds(latitude: number, longitude: number): boolean {
+  return (
+    Number.isFinite(latitude) &&
+    Number.isFinite(longitude) &&
+    latitude >= CDU_BOUNDS.minLat &&
+    latitude <= CDU_BOUNDS.maxLat &&
+    longitude >= CDU_BOUNDS.minLon &&
+    longitude <= CDU_BOUNDS.maxLon
+  );
+}
+
+function cleanAddress(address: string): string {
+  return address
+    .replace(
+      /concepción del uruguay|concepcion del uruguay|entre ríos|entre rios|argentina/gi,
+      "",
+    )
+    .replace(/,\s*$/, "")
+    .trim();
+}
+
+const esriProvider = new EsriProvider({
+  params: {
+    searchExtent: JSON.stringify({
+      xmin: CDU_BOUNDS.minLon,
+      ymin: CDU_BOUNDS.minLat,
+      xmax: CDU_BOUNDS.maxLon,
+      ymax: CDU_BOUNDS.maxLat,
+      spatialReference: { wkid: 4326 },
+    }),
+  },
+});
+
+async function geocodeAddress(rawAddress: string): Promise<GeocodeResult> {
+  const address = rawAddress.trim();
+  if (!address) {
+    return { success: false, reason: "EMPTY" };
+  }
+
+  try {
+    const clean = cleanAddress(address);
+    const query = `${clean || address}, Concepción del Uruguay, Entre Ríos, Argentina`;
+    const response = await esriProvider.search({ query });
+
+    const match = (response ?? []).find((item) => {
+      const latitude = Number(item.y);
+      const longitude = Number(item.x);
+      return isInsideCduBounds(latitude, longitude);
+    });
+
+    if (!match) {
+      return { success: false, reason: "NOT_FOUND" };
+    }
+
+    return {
+      success: true,
+      coordinates: {
+        latitude: Number(match.y),
+        longitude: Number(match.x),
+      },
+    };
+  } catch {
+    return { success: false, reason: "ERROR" };
+  }
+}
+
+async function fetchDeliveryQuoteFromApi(
+  req: FetchDeliveryQuoteRequest,
+): Promise<FetchDeliveryQuoteResponse> {
+  const conditions = {
+    ...DEFAULT_CONDITIONS,
+    ...req.conditions,
+  };
+
+  const result = await apiPost<FetchDeliveryQuoteResponse>(
+    "/delivery-zones/calculate-distance",
+    {
+      lat1: req.origin.latitude,
+      lon1: req.origin.longitude,
+      lat2: req.destination.latitude,
+      lon2: req.destination.longitude,
+      conditions,
+    },
+  );
+
+  if (!result || !result.data) {
+    throw new Error("No se pudo cotizar el envío.");
+  }
+
+  const data = result.data;
+
+  return {
+    price: Number(data.price),
+    basePrice: Number(data.basePrice ?? data.price),
+    distanceKm: Number(data.distanceKm),
+    measuredDistanceKm: Number(data.measuredDistanceKm ?? data.distanceKm),
+    distanceCalculationMethod:
+      data.distanceCalculationMethod === "HAVERSINE" ? "HAVERSINE" : "OSRM",
+    distanceAdjustmentKm: Number(data.distanceAdjustmentKm ?? 0),
+    appliedAdditionalPercentage: Number(data.appliedAdditionalPercentage ?? 0),
+    configVersion: data.configVersion,
+  };
 }
 
 function extractTrailingNumber(raw: string): string {
@@ -35,12 +206,17 @@ export function RequestCadetModal({
   isOpen,
   onClose,
   onSubmit,
+  originCoordinates,
+  pricingConditions,
 }: RequestCadetModalProps) {
   const [quantity, setQuantity] = useState(1);
   const [address, setAddress] = useState("");
   const [note, setNote] = useState("");
+  const [isQuoting, setIsQuoting] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [coordinates, setCoordinates] = useState<Coordinates | null>(null);
+  const [quote, setQuote] = useState<FetchDeliveryQuoteResponse | null>(null);
 
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(0);
@@ -48,6 +224,8 @@ export function RequestCadetModal({
   const submitButtonRef = useRef<HTMLButtonElement>(null);
   const addressInputRef = useRef<HTMLInputElement>(null);
   const autocompleteBoxRef = useRef<HTMLDivElement>(null);
+
+  const isBusy = isQuoting || isSubmitting;
 
   const trailingNumber = useMemo(
     () => extractTrailingNumber(address),
@@ -68,6 +246,9 @@ export function RequestCadetModal({
     setAddress("");
     setNote("");
     setError("");
+    setCoordinates(null);
+    setQuote(null);
+    setIsQuoting(false);
     setIsSubmitting(false);
     setSuggestionsOpen(false);
     setActiveSuggestionIndex(0);
@@ -83,7 +264,7 @@ export function RequestCadetModal({
     if (!isOpen) return;
 
     const handleGlobalKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !isSubmitting) {
+      if (event.key === "Escape" && !isBusy) {
         if (showDropdown) {
           setSuggestionsOpen(false);
           return;
@@ -94,7 +275,7 @@ export function RequestCadetModal({
 
     window.addEventListener("keydown", handleGlobalKeyDown);
     return () => window.removeEventListener("keydown", handleGlobalKeyDown);
-  }, [isOpen, isSubmitting, showDropdown, onClose]);
+  }, [isOpen, isBusy, showDropdown, onClose]);
 
   useEffect(() => {
     const handleOutsideClick = (event: MouseEvent) => {
@@ -112,6 +293,12 @@ export function RequestCadetModal({
 
   if (!isOpen) return null;
 
+  const resetQuoteState = () => {
+    setCoordinates(null);
+    setQuote(null);
+    setError("");
+  };
+
   const applySuggestion = (item: LocationSuggestion) => {
     const nextValue = trailingNumber
       ? `${item.name}${trailingNumber}`
@@ -120,13 +307,72 @@ export function RequestCadetModal({
         : item.name;
 
     setAddress(nextValue);
+    resetQuoteState();
     setSuggestionsOpen(false);
     setActiveSuggestionIndex(0);
     addressInputRef.current?.focus();
   };
 
+  const resolveQuoteForAddress = async (
+    rawAddress: string,
+  ): Promise<{
+    coords: Coordinates;
+    quoteData: FetchDeliveryQuoteResponse;
+  }> => {
+    const geo = await geocodeAddress(rawAddress);
+
+    if (!geo.success) {
+      throw new Error(
+        geo.reason === "NOT_FOUND"
+          ? "No se encontraron coordenadas válidas dentro de Concepción del Uruguay."
+          : "Ocurrió un error al consultar las coordenadas.",
+      );
+    }
+
+    if (!originCoordinates) {
+      throw new Error(`No se obtuvo las coordenadas de origen`);
+    }
+
+    const quoteData = await fetchDeliveryQuoteFromApi({
+      origin: originCoordinates,
+      destination: geo.coordinates,
+      conditions: pricingConditions,
+    });
+
+    return { coords: geo.coordinates, quoteData };
+  };
+
+  const handleQuoteShipping = async () => {
+    if (isBusy) return;
+
+    setSuggestionsOpen(false);
+
+    const trimmed = address.trim();
+    if (!trimmed) {
+      setError("Ingresá una dirección o barrio para cotizar el envío.");
+      return;
+    }
+
+    setIsQuoting(true);
+    setError("");
+    setQuote(null);
+    setCoordinates(null);
+
+    try {
+      const { coords, quoteData } = await resolveQuoteForAddress(trimmed);
+      setCoordinates(coords);
+      setQuote(quoteData);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "No se pudo cotizar el envío.",
+      );
+    } finally {
+      setIsQuoting(false);
+    }
+  };
+
   const handleSubmit = async () => {
-    if (isSubmitting) return;
+    if (isBusy) return;
 
     if (!Number.isInteger(quantity) || quantity < 1) {
       setError("La cantidad de cadetes debe ser al menos 1.");
@@ -137,16 +383,41 @@ export function RequestCadetModal({
     setError("");
 
     try {
+      const trimmedAddress = address.trim();
+      let finalCoordinates = coordinates;
+      let finalQuote = quote;
+
+      if (trimmedAddress && (!finalCoordinates || !finalQuote)) {
+        const resolved = await resolveQuoteForAddress(trimmedAddress);
+        finalCoordinates = resolved.coords;
+        finalQuote = resolved.quoteData;
+        setCoordinates(resolved.coords);
+        setQuote(resolved.quoteData);
+      }
+
+      const activeCoordinates = trimmedAddress ? coordinates : null;
+      const activeQuote = trimmedAddress ? quote : null;
+
       await onSubmit({
         quantity,
-        address: address.trim() || null,
+        address: trimmedAddress || null,
         note: note.trim(),
+        coordinates: activeCoordinates,
+        quote: activeQuote,
+        price: activeQuote ? activeQuote.price : null,
+        distanceKm: activeQuote ? activeQuote.distanceKm : null,
+        destinationLatitude: activeCoordinates ? activeCoordinates.latitude : null,
+        destinationLongitude: activeCoordinates ? activeCoordinates.longitude : null,
       });
 
       onClose();
     } catch (err) {
       console.error("Error al solicitar cadete:", err);
-      setError("No se pudo realizar la solicitud. Intentá nuevamente.");
+      setError(
+        err instanceof Error
+          ? err.message
+          : "No se pudo realizar la solicitud. Intentá nuevamente.",
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -155,7 +426,7 @@ export function RequestCadetModal({
   return (
     <div
       className="fixed inset-0 z-[100] flex items-center justify-center bg-black/45 p-4 backdrop-blur-[1px]"
-      onClick={() => !isSubmitting && onClose()}
+      onClick={() => !isBusy && onClose()}
     >
       <div
         role="dialog"
@@ -188,7 +459,7 @@ export function RequestCadetModal({
           <button
             type="button"
             onClick={onClose}
-            disabled={isSubmitting}
+            disabled={isBusy}
             className="rounded-lg p-2 text-neutral-500 transition hover:bg-neutral-200/60 hover:text-neutral-900 disabled:opacity-50"
             aria-label="Cerrar modal"
           >
@@ -226,7 +497,7 @@ export function RequestCadetModal({
                 onClick={() =>
                   setQuantity((current) => Math.max(1, current - 1))
                 }
-                disabled={isSubmitting || quantity <= 1}
+                disabled={isBusy || quantity <= 1}
                 className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#4A0638]/20 bg-white text-[#4A0638] transition hover:bg-[#4A0638] hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
                 aria-label="Reducir cantidad"
               >
@@ -243,7 +514,7 @@ export function RequestCadetModal({
               <button
                 type="button"
                 onClick={() => setQuantity((current) => current + 1)}
-                disabled={isSubmitting}
+                disabled={isBusy}
                 className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#4A0638]/20 bg-white text-[#4A0638] transition hover:bg-[#4A0638] hover:text-white disabled:opacity-40"
                 aria-label="Aumentar cantidad"
               >
@@ -252,18 +523,39 @@ export function RequestCadetModal({
             </div>
           </div>
 
-          {/* DIRECCIÓN OPCIONAL CON searchLocation */}
+          {/* DIRECCIÓN OPCIONAL + BOTÓN COTIZAR ENVÍO */}
           <div ref={autocompleteBoxRef} className="relative">
-            <label
-              htmlFor="cadet-address"
-              className="mb-1.5 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#4A0638]"
-            >
-              <MapPin className="h-3.5 w-3.5" />
-              Dirección o barrio
-              <span className="font-normal lowercase text-neutral-400">
-                (opcional)
-              </span>
-            </label>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label
+                htmlFor="cadet-address"
+                className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#4A0638]"
+              >
+                <MapPin className="h-3.5 w-3.5" />
+                Dirección o barrio
+                <span className="font-normal lowercase text-neutral-400">
+                  (opcional)
+                </span>
+              </label>
+
+              <button
+                type="button"
+                onClick={() => void handleQuoteShipping()}
+                disabled={isBusy || !address.trim()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#4A0638]/25 bg-[#FAF7F9] px-2.5 py-1 text-[11px] font-bold text-[#4A0638] transition hover:bg-[#4A0638] hover:text-white disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                {isQuoting ? (
+                  <>
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                    Cotizando...
+                  </>
+                ) : (
+                  <>
+                    <Calculator className="h-3 w-3" />
+                    Cotizar envío
+                  </>
+                )}
+              </button>
+            </div>
 
             <div className="relative">
               <input
@@ -273,6 +565,7 @@ export function RequestCadetModal({
                 value={address}
                 onChange={(event) => {
                   setAddress(event.target.value);
+                  resetQuoteState();
                   setSuggestionsOpen(true);
                   setActiveSuggestionIndex(0);
                 }}
@@ -310,16 +603,17 @@ export function RequestCadetModal({
                 aria-expanded={showDropdown}
                 aria-controls="cadet-address-suggestions"
                 aria-autocomplete="list"
-                disabled={isSubmitting}
+                disabled={isBusy}
                 className="w-full rounded-xl border border-neutral-200 bg-white px-3.5 py-2.5 pr-9 text-sm text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-[#4A0638] focus:ring-2 focus:ring-[#4A0638]/15 disabled:bg-neutral-50"
               />
 
-              {address && !isSubmitting && (
+              {address && !isBusy && (
                 <button
                   type="button"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => {
                     setAddress("");
+                    resetQuoteState();
                     setSuggestionsOpen(false);
                     addressInputRef.current?.focus();
                   }}
@@ -389,6 +683,20 @@ export function RequestCadetModal({
             )}
           </div>
 
+          {/* RESULTADO DE COTIZACIÓN */}
+          {quote && (
+            <div className="rounded-xl border border-[#4A0638]/15 bg-[#FAF7F9] px-3.5 py-2.5 text-xs text-neutral-800">
+              <div className="flex items-center justify-between font-bold text-[#4A0638]">
+                <span>Precio del envío</span>
+                <span>${quote.price.toFixed(2)}</span>
+              </div>
+              <p className="mt-0.5 text-[11px] text-neutral-500">
+                Distancia: {quote.distanceKm.toFixed(2)} km (
+                {quote.distanceCalculationMethod})
+              </p>
+            </div>
+          )}
+
           {/* NOTA OPCIONAL */}
           <div>
             <label
@@ -408,7 +716,7 @@ export function RequestCadetModal({
               onChange={(event) => setNote(event.target.value)}
               placeholder="Agregá alguna indicación para el cadete..."
               rows={2}
-              disabled={isSubmitting}
+              disabled={isBusy}
               className="w-full resize-none rounded-xl border border-neutral-200 bg-white px-3.5 py-2.5 text-sm text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-[#4A0638] focus:ring-2 focus:ring-[#4A0638]/15 disabled:bg-neutral-50"
             />
           </div>
@@ -429,7 +737,7 @@ export function RequestCadetModal({
           <button
             type="button"
             onClick={onClose}
-            disabled={isSubmitting}
+            disabled={isBusy}
             className="flex-1 rounded-xl border border-neutral-200 bg-white px-4 py-2.5 text-xs font-semibold text-neutral-700 transition hover:bg-neutral-50 disabled:opacity-50"
           >
             Cancelar
@@ -439,7 +747,7 @@ export function RequestCadetModal({
             ref={submitButtonRef}
             type="button"
             onClick={() => void handleSubmit()}
-            disabled={isSubmitting || quantity < 1}
+            disabled={isBusy || quantity < 1}
             className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#4A0638] px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#360428] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isSubmitting ? (

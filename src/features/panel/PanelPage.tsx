@@ -46,6 +46,16 @@ export default function PanelPage() {
   const origin = session?.account?.logisticsOrigin ?? null;
   const logisticsOriginId = session?.account?.logisticsOriginId ?? null;
 
+  const originCoordinates =
+    origin &&
+    Number.isFinite(Number(origin.latitude)) &&
+    Number.isFinite(Number(origin.longitude))
+      ? {
+          latitude: Number(origin.latitude),
+          longitude: Number(origin.longitude),
+        }
+      : undefined;
+
   return (
     <main className="min-h-screen w-full bg-[#FAF7F9] text-neutral-900">
       <header className="border-b border-[#4A0638]/12 bg-white shadow-2xs">
@@ -101,28 +111,45 @@ export default function PanelPage() {
       <RequestCadetModal
         isOpen={isRequestOpen}
         onClose={() => setIsRequestOpen(false)}
+        originCoordinates={originCoordinates}
         onSubmit={async (data: RequestCadetData) => {
-          if (logisticsOriginId && origin) {
-            const stops: CreateStopsDto[] = [];
+          if (!logisticsOriginId || !origin) return;
 
-            for (let num = 1; num <= data.quantity; num++) {
-              stops.push({
-                destinationAddress: data.address || undefined,
-              });
-            }
+          const trimmedAddress = data.address?.trim() || undefined;
+          const trimmedNote = data.note.trim() || undefined;
 
-            await fetchCreateCommand({
-              logisticsOriginId: logisticsOriginId,
-              deliveryCompanyId: "",
-              originName: origin.name || "",
-              originAddress: origin.address || "",
-              originLatitude: origin.latitude,
-              originLongitude: origin.longitude,
+          const stops: CreateStopsDto[] = Array.from(
+            { length: data.quantity },
+            () => ({
+              destinationAddress: trimmedAddress,
+              destinationLatitude:
+                typeof data.destinationLatitude === "number"
+                  ? data.destinationLatitude
+                  : undefined,
+              destinationLongitude:
+                typeof data.destinationLongitude === "number"
+                  ? data.destinationLongitude
+                  : undefined,
+              notes: trimmedNote,
+              distanceKm:
+                typeof data.distanceKm === "number"
+                  ? data.distanceKm
+                  : undefined,
+              quotedCost:
+                typeof data.price === "number" ? data.price : undefined,
+            }),
+          );
 
-              // isShareable: data.quantity > 1 ? false : true,
-              stops: stops,
-            });
-          }
+          await fetchCreateCommand({
+            deliveryCompanyId: "",
+            logisticsOriginId,
+            originName: origin.name?.trim() || undefined,
+            originAddress: origin.address || "",
+            originLatitude: Number(origin.latitude),
+            originLongitude: Number(origin.longitude),
+            notes: trimmedNote,
+            stops,
+          });
         }}
       />
     </main>
