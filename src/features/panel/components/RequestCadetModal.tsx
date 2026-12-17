@@ -79,7 +79,6 @@ interface RequestCadetModalProps {
   pricingConditions?: PricingConditionsInput;
 }
 
-// Límites de Concepción del Uruguay
 const CDU_BOUNDS = {
   minLat: -32.545,
   maxLat: -32.425,
@@ -92,6 +91,27 @@ const DEFAULT_CONDITIONS: Required<PricingConditionsInput> = {
   weatherLevel: "NORMAL",
   serviceSuspended: false,
 };
+
+function hasValidCoordinates(
+  coords: Partial<Coordinates> | null | undefined,
+): coords is Coordinates {
+  return (
+    typeof coords?.latitude === "number" &&
+    typeof coords?.longitude === "number" &&
+    Number.isFinite(coords.latitude) &&
+    Number.isFinite(coords.longitude) &&
+    !(coords.latitude === 0 && coords.longitude === 0)
+  );
+}
+
+function getBarrioCoordinates(
+  item: LocationSuggestion | undefined,
+): Coordinates | null {
+  if (!item || item.type !== "BARRIO") return null;
+  return hasValidCoordinates(item)
+    ? { latitude: item.latitude, longitude: item.longitude }
+    : null;
+}
 
 function isInsideCduBounds(latitude: number, longitude: number): boolean {
   return (
@@ -306,8 +326,12 @@ export function RequestCadetModal({
         ? `${item.name} `
         : item.name;
 
+    const barrioCoords = getBarrioCoordinates(item);
+
     setAddress(nextValue);
-    resetQuoteState();
+    setQuote(null);
+    setError("");
+    setCoordinates(barrioCoords);
     setSuggestionsOpen(false);
     setActiveSuggestionIndex(0);
     addressInputRef.current?.focus();
@@ -315,31 +339,45 @@ export function RequestCadetModal({
 
   const resolveQuoteForAddress = async (
     rawAddress: string,
+    presetCoords?: Coordinates | null,
   ): Promise<{
     coords: Coordinates;
     quoteData: FetchDeliveryQuoteResponse;
   }> => {
-    const geo = await geocodeAddress(rawAddress);
-
-    if (!geo.success) {
-      throw new Error(
-        geo.reason === "NOT_FOUND"
-          ? "No se encontraron coordenadas válidas dentro de Concepción del Uruguay."
-          : "Ocurrió un error al consultar las coordenadas.",
-      );
+    if (!originCoordinates) {
+      throw new Error("No se obtuvieron las coordenadas de origen");
     }
 
-    if (!originCoordinates) {
-      throw new Error(`No se obtuvo las coordenadas de origen`);
+    let targetCoords = hasValidCoordinates(presetCoords) ? presetCoords : null;
+
+    if (!targetCoords) {
+      const matchedBarrio = getBarrioCoordinates(searchLocation(rawAddress)[0]);
+      if (matchedBarrio) {
+        targetCoords = matchedBarrio;
+      }
+    }
+
+    if (!targetCoords) {
+      const geo = await geocodeAddress(rawAddress);
+
+      if (!geo.success) {
+        throw new Error(
+          geo.reason === "NOT_FOUND"
+            ? "No se encontraron coordenadas válidas dentro de Concepción del Uruguay."
+            : "Ocurrió un error al consultar las coordenadas.",
+        );
+      }
+
+      targetCoords = geo.coordinates;
     }
 
     const quoteData = await fetchDeliveryQuoteFromApi({
       origin: originCoordinates,
-      destination: geo.coordinates,
+      destination: targetCoords,
       conditions: pricingConditions,
     });
 
-    return { coords: geo.coordinates, quoteData };
+    return { coords: targetCoords, quoteData };
   };
 
   const handleQuoteShipping = async () => {
@@ -356,10 +394,12 @@ export function RequestCadetModal({
     setIsQuoting(true);
     setError("");
     setQuote(null);
-    setCoordinates(null);
 
     try {
-      const { coords, quoteData } = await resolveQuoteForAddress(trimmed);
+      const { coords, quoteData } = await resolveQuoteForAddress(
+        trimmed,
+        coordinates,
+      );
       setCoordinates(coords);
       setQuote(quoteData);
     } catch (err) {
@@ -384,19 +424,24 @@ export function RequestCadetModal({
 
     try {
       const trimmedAddress = address.trim();
-      let finalCoordinates = coordinates;
+      let finalCoordinates = hasValidCoordinates(coordinates)
+        ? coordinates
+        : null;
       let finalQuote = quote;
 
       if (trimmedAddress && (!finalCoordinates || !finalQuote)) {
-        const resolved = await resolveQuoteForAddress(trimmedAddress);
+        const resolved = await resolveQuoteForAddress(
+          trimmedAddress,
+          finalCoordinates,
+        );
         finalCoordinates = resolved.coords;
         finalQuote = resolved.quoteData;
         setCoordinates(resolved.coords);
         setQuote(resolved.quoteData);
       }
 
-      const activeCoordinates = trimmedAddress ? coordinates : null;
-      const activeQuote = trimmedAddress ? quote : null;
+      const activeCoordinates = trimmedAddress ? finalCoordinates : null;
+      const activeQuote = trimmedAddress ? finalQuote : null;
 
       await onSubmit({
         quantity,
@@ -407,7 +452,9 @@ export function RequestCadetModal({
         price: activeQuote ? activeQuote.price : null,
         distanceKm: activeQuote ? activeQuote.distanceKm : null,
         destinationLatitude: activeCoordinates ? activeCoordinates.latitude : null,
-        destinationLongitude: activeCoordinates ? activeCoordinates.longitude : null,
+        destinationLongitude: activeCoordinates
+          ? activeCoordinates.longitude
+          : null,
       });
 
       onClose();

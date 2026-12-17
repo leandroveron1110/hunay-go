@@ -7,21 +7,13 @@ export interface BaseSuggestion {
   normalized: string;
   tokens?: string[];
   aliases?: string[];
-  active?: boolean
-}
-
-export interface LocationRule {
-  id: string;
-  tokens: string[];
-  priority: number;
-  zoneId: string;
+  active?: boolean;
 }
 
 export interface BarrioSuggestion extends BaseSuggestion {
   type: "BARRIO";
-  zoneId: string;
-  rules?: LocationRule[];
-  
+  latitude: number;
+  longitude: number;
 }
 
 export interface CalleSuggestion extends BaseSuggestion {

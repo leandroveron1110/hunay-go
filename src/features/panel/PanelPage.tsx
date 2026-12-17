@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { Bike, LogOut, Plus } from "lucide-react";
+import { Bike, Calculator, LogOut, Plus, X } from "lucide-react";
 import {
   clearSession,
   getSession,
@@ -14,6 +14,10 @@ import {
   RequestCadetData,
   RequestCadetModal,
 } from "./components/RequestCadetModal";
+import {
+  QuickQuoteCard,
+  QuickQuoteSubmitData,
+} from "./components/QuickQuoteCard";
 import { fetchCreateCommand } from "@/mini-back/infrastructure/network/delivery/command-api";
 import { CreateStopsDto } from "@/mini-back/infrastructure/network/delivery/request/stops-request";
 
@@ -25,6 +29,7 @@ export default function PanelPage() {
     null,
   );
   const [isRequestOpen, setIsRequestOpen] = useState(false);
+  const [isQuoteOpen, setIsQuoteOpen] = useState(false);
 
   useEffect(() => {
     const currentSession = getSession();
@@ -37,6 +42,28 @@ export default function PanelPage() {
     }
     setSession(currentSession);
   }, [router]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.repeat || event.ctrlKey || event.metaKey) return;
+      if (!event.altKey) return;
+
+      const key = event.key.toLowerCase();
+
+      if (key === "c") {
+        event.preventDefault();
+        setIsRequestOpen(false);
+        setIsQuoteOpen((prev) => !prev);
+      } else if (key === "n") {
+        event.preventDefault();
+        setIsQuoteOpen(false);
+        setIsRequestOpen((prev) => !prev);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
 
   function handleLogout() {
     clearSession();
@@ -55,6 +82,51 @@ export default function PanelPage() {
           longitude: Number(origin.longitude),
         }
       : undefined;
+
+  async function handleCreateDispatch(data: {
+    quantity: number;
+    address: string | null;
+    note?: string;
+    price?: number | null;
+    distanceKm?: number | null;
+    destinationLatitude?: number | null;
+    destinationLongitude?: number | null;
+  }) {
+    if (!logisticsOriginId || !origin) return;
+
+    const trimmedAddress = data.address?.trim() || undefined;
+    const trimmedNote = data.note?.trim() || undefined;
+
+    const stops: CreateStopsDto[] = Array.from(
+      { length: data.quantity },
+      () => ({
+        destinationAddress: trimmedAddress,
+        destinationLatitude:
+          typeof data.destinationLatitude === "number"
+            ? data.destinationLatitude
+            : undefined,
+        destinationLongitude:
+          typeof data.destinationLongitude === "number"
+            ? data.destinationLongitude
+            : undefined,
+        notes: trimmedNote,
+        distanceKm:
+          typeof data.distanceKm === "number" ? data.distanceKm : undefined,
+        quotedCost: typeof data.price === "number" ? data.price : undefined,
+      }),
+    );
+
+    await fetchCreateCommand({
+      deliveryCompanyId: "",
+      logisticsOriginId,
+      originName: origin.name?.trim() || undefined,
+      originAddress: origin.address || "",
+      originLatitude: Number(origin.latitude),
+      originLongitude: Number(origin.longitude),
+      notes: trimmedNote,
+      stops,
+    });
+  }
 
   return (
     <main className="min-h-screen w-full bg-[#FAF7F9] text-neutral-900">
@@ -85,11 +157,30 @@ export default function PanelPage() {
           <div className="flex items-center gap-2">
             <button
               type="button"
+              onClick={() => setIsQuoteOpen(true)}
+              title="Cotizar envío (Alt + C)"
+              aria-label="Cotizar envío (Alt + C)"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#4A0638]/20 bg-[#FAF7F9] px-3 py-2 text-xs font-bold text-[#4A0638] transition hover:bg-[#4A0638]/10"
+            >
+              <Calculator className="h-4 w-4" />
+              <span>Cotizar</span>
+              <kbd className="hidden rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-neutral-500 ring-1 ring-[#4A0638]/15 sm:inline">
+                Alt+C
+              </kbd>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setIsRequestOpen(true)}
+              title="Pedir cadete (Alt + N)"
+              aria-label="Pedir cadete (Alt + N)"
               className="inline-flex items-center gap-1.5 rounded-xl bg-[#4A0638] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#360428]"
             >
               <Plus className="h-4 w-4" />
               <span>Pedir cadete</span>
+              <kbd className="hidden rounded bg-white/15 px-1.5 py-0.5 text-[10px] font-semibold text-white/90 sm:inline">
+                Alt+N
+              </kbd>
             </button>
 
             <button
@@ -108,48 +199,40 @@ export default function PanelPage() {
         <DeliveryTrackingPanel logisticsOriginId={logisticsOriginId} />
       </div>
 
+      {isQuoteOpen && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/45 p-4 backdrop-blur-[1px]"
+          onClick={() => setIsQuoteOpen(false)}
+        >
+          <div
+            className="relative w-full max-w-md"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setIsQuoteOpen(false)}
+              aria-label="Cerrar cotizador"
+              className="absolute right-3.5 top-3.5 z-10 rounded-lg p-1.5 text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-900"
+            >
+              <X className="h-4 w-4" />
+            </button>
+
+            <QuickQuoteCard
+              originCoordinates={originCoordinates}
+              onSubmit={async (data: QuickQuoteSubmitData) => {
+                await handleCreateDispatch(data);
+              }}
+            />
+          </div>
+        </div>
+      )}
+
       <RequestCadetModal
         isOpen={isRequestOpen}
         onClose={() => setIsRequestOpen(false)}
         originCoordinates={originCoordinates}
         onSubmit={async (data: RequestCadetData) => {
-          if (!logisticsOriginId || !origin) return;
-
-          const trimmedAddress = data.address?.trim() || undefined;
-          const trimmedNote = data.note.trim() || undefined;
-
-          const stops: CreateStopsDto[] = Array.from(
-            { length: data.quantity },
-            () => ({
-              destinationAddress: trimmedAddress,
-              destinationLatitude:
-                typeof data.destinationLatitude === "number"
-                  ? data.destinationLatitude
-                  : undefined,
-              destinationLongitude:
-                typeof data.destinationLongitude === "number"
-                  ? data.destinationLongitude
-                  : undefined,
-              notes: trimmedNote,
-              distanceKm:
-                typeof data.distanceKm === "number"
-                  ? data.distanceKm
-                  : undefined,
-              quotedCost:
-                typeof data.price === "number" ? data.price : undefined,
-            }),
-          );
-
-          await fetchCreateCommand({
-            deliveryCompanyId: "",
-            logisticsOriginId,
-            originName: origin.name?.trim() || undefined,
-            originAddress: origin.address || "",
-            originLatitude: Number(origin.latitude),
-            originLongitude: Number(origin.longitude),
-            notes: trimmedNote,
-            stops,
-          });
+          await handleCreateDispatch(data);
         }}
       />
     </main>
