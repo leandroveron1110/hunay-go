@@ -1,6 +1,6 @@
 // command-api.ts
-import { apiGet, apiPost } from "@/lib/apiFetch";
-import { CreateCommandDto } from "./request/command-request";
+import { apiGet, apiPatch, apiPost } from "@/lib/apiFetch";
+import { CancelCommandParams, CreateCommandDto } from "./request/command-request";
 import {
   CommandListResponse,
   DeliveryCommandResponse,
@@ -9,6 +9,13 @@ import {
 export async function fetchCreateCommand(dto: CreateCommandDto) {
   dto.deliveryCompanyId = "3260386a-2d8b-4d33-afdf-c0f8a3deea22";
   return await apiPost<DeliveryCommandResponse>(
+    `delivery-commands-v2/business`,
+    dto,
+  );
+}
+
+export async function fetchCancelCommand(dto: CancelCommandParams) {
+  return await apiPatch<DeliveryCommandResponse>(
     `delivery-commands-v2/business`,
     dto,
   );

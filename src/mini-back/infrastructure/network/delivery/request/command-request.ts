@@ -12,3 +12,13 @@ export interface CreateCommandDto {
   notes?: string;
   stops: CreateStopsDto[];
 }
+
+export interface CancelCommandParams {
+  commandId: string;
+  stopId: string;
+}
+
+export interface DeleteCommandParams {
+  commandId: string;
+  stopId: string;
+}

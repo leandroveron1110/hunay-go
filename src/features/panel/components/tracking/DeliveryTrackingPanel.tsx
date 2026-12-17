@@ -8,6 +8,8 @@ import {
   DeliveryTrackingCard,
   type DeliveryItem,
 } from "./components/DeliveryTrackingCard";
+import { useQueryClient } from "@tanstack/react-query";
+import { COMMAND_KEYS } from "@/mini-back/infrastructure/stores/delivery/command.keys";
 
 interface DeliveryTrackingPanelProps {
   logisticsOriginId: string | null;
@@ -38,6 +40,8 @@ export function DeliveryTrackingPanel({
     error,
     refetch,
   } = useCommands(logisticsOriginId);
+
+  const queryClient = useQueryClient();
 
   const [activeTab, setActiveTab] = useState<FilterTab>("ACTIVE");
   const [viewMode, setViewMode] = useState<ViewMode>("DETAILED");
@@ -297,6 +301,20 @@ export function DeliveryTrackingPanel({
                 item={item}
                 now={now}
                 compact={isCompact}
+                onCancelled={async () => {
+                  queryClient.setQueryData<CommandListResponse[]>(
+                    COMMAND_KEYS.list(logisticsOriginId),
+                    (previous) =>
+                      previous
+                        ?.map((command) => ({
+                          ...command,
+                          stops: command.stops.filter(
+                            (stop) => stop.id !== item.stop.id,
+                          ),
+                        }))
+                        .filter((command) => command.stops.length > 0),
+                  );
+                }}
               />
             ))}
           </div>

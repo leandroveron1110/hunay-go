@@ -1,8 +1,16 @@
+
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, Check, Copy } from "lucide-react";
+import {
+  AlertTriangle,
+  Check,
+  Copy,
+  XCircle,
+  Loader2,
+} from "lucide-react";
 import type { CommandListResponse } from "@/mini-back/infrastructure/network/delivery/response/command-respose";
+import { fecthCancelStops } from "@/mini-back/infrastructure/network/delivery/stops-api";
 
 export type DeliveryItem = {
   stop: CommandListResponse["stops"][number];
@@ -13,6 +21,7 @@ interface DeliveryTrackingCardProps {
   item: DeliveryItem;
   now: number;
   compact: boolean;
+  onCancelled: () => Promise<unknown>;
 }
 
 const STATUS_META: Record<
@@ -35,12 +44,6 @@ const STATUS_META: Record<
     dot: "bg-sky-500",
     text: "text-sky-700",
     border: "border-l-sky-500",
-  },
-  ACCEPTED: {
-    label: "Aceptado",
-    dot: "bg-indigo-500",
-    text: "text-indigo-700",
-    border: "border-l-indigo-500",
   },
   PICKED_UP: {
     label: "En camino",
@@ -70,6 +73,7 @@ const STATUS_META: Record<
 
 function getStatusMeta(status: string | null | undefined) {
   const key = status?.toUpperCase() ?? "";
+
   return (
     STATUS_META[key] ?? {
       label: "Sin estado",
@@ -83,12 +87,14 @@ function getStatusMeta(status: string | null | undefined) {
 function getElapsedMinutes(createdAt: string, now: number) {
   const ts = new Date(createdAt).getTime();
   if (Number.isNaN(ts)) return 0;
+
   return Math.max(0, Math.floor((now - ts) / 60_000));
 }
 
 function formatTimeAndElapsed(date: string | Date, now: number) {
   const parsed = new Date(date);
   const ts = parsed.getTime();
+
   if (Number.isNaN(ts)) {
     return { time: "--:--", elapsed: "" };
   }
@@ -102,6 +108,7 @@ function formatTimeAndElapsed(date: string | Date, now: number) {
   });
 
   let elapsed: string;
+
   if (minutes < 1) elapsed = "recién";
   else if (minutes < 60) elapsed = `${minutes}m`;
   else {
@@ -114,6 +121,7 @@ function formatTimeAndElapsed(date: string | Date, now: number) {
 
 function formatCurrency(value: number | null) {
   if (value === null || value === undefined) return "—";
+
   return new Intl.NumberFormat("es-AR", {
     style: "currency",
     currency: "ARS",
@@ -130,6 +138,7 @@ function getDelayMeta(minutes: number) {
       border: "border-l-red-500",
     };
   }
+
   if (minutes >= 15) {
     return {
       tag: "+15m demora",
@@ -138,6 +147,7 @@ function getDelayMeta(minutes: number) {
       border: "border-l-orange-500",
     };
   }
+
   return null;
 }
 
@@ -145,25 +155,41 @@ export function DeliveryTrackingCard({
   item,
   now,
   compact,
+  onCancelled,
 }: DeliveryTrackingCardProps) {
   const { stop, command } = item;
+
   const [copied, setCopied] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState("");
 
   const statusKey = stop.status?.toUpperCase() ?? "";
   const statusMeta = getStatusMeta(statusKey);
-  const { time, elapsed } = formatTimeAndElapsed(command.createdAt, now);
+
+  const { time, elapsed } = formatTimeAndElapsed(
+    command.createdAt,
+    now,
+  );
+
   const elapsedMinutes = getElapsedMinutes(command.createdAt, now);
 
   const isWaiting = statusKey === "PENDING";
   const delay = isWaiting ? getDelayMeta(elapsedMinutes) : null;
 
+  const canCancel =
+    statusKey === "PENDING" || statusKey === "ASSIGNED";
+
   const failureReason = stop.failureReason || command.failureReason;
-  const notesText = [stop.notes, command.notes].filter(Boolean).join(" · ");
+  const notesText = [stop.notes, command.notes]
+    .filter(Boolean)
+    .join(" · ");
+
   const courier = stop.courier;
   const address = stop.destination.address ?? "Dirección sin definir";
 
   async function handleCopyAddress() {
     if (!stop.destination.address) return;
+
     try {
       await navigator.clipboard.writeText(stop.destination.address);
       setCopied(true);
@@ -173,23 +199,59 @@ export function DeliveryTrackingCard({
     }
   }
 
+  async function handleCancel() {
+    if (!canCancel || cancelling) return;
+
+    const confirmed = window.confirm(
+      `¿Estás seguro de cancelar este envío?\n\n${address}\n\nEsta acción no se puede deshacer.`,
+    );
+
+    if (!confirmed) return;
+
+    setCancelling(true);
+    setCancelError("");
+
+    try {
+      await fecthCancelStops(stop.id);
+      await onCancelled();
+    } catch (error) {
+      console.error("Error al cancelar el envío:", error);
+
+      setCancelError(
+        error instanceof Error
+          ? error.message
+          : "No se pudo cancelar el envío.",
+      );
+    } finally {
+      setCancelling(false);
+    }
+  }
+
   return (
     <article
       className={`rounded-xl border border-[#4A0638]/12 border-l-[3px] bg-white transition hover:border-[#4A0638]/25 ${
         delay?.border ?? statusMeta.border
-      } ${failureReason ? "bg-red-50/20" : ""} ${compact ? "px-2.5 py-2" : "px-3 py-2.5"}`}
+      } ${failureReason ? "bg-red-50/20" : ""} ${
+        compact ? "px-2.5 py-2" : "px-3 py-2.5"
+      }`}
     >
-      {/* Fila 1: Estado + demora + hora */}
+      {/* Estado + demora + hora */}
       <div className="flex items-center justify-between gap-2 text-[10px]">
         <div className="flex min-w-0 items-center gap-1.5">
-          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusMeta.dot}`} />
+          <span
+            className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusMeta.dot}`}
+          />
+
           <span className={`truncate font-semibold ${statusMeta.text}`}>
             {statusMeta.label}
           </span>
 
           {delay && (
-            <span className={`inline-flex shrink-0 items-center gap-1 font-bold ${delay.text}`}>
-              · <span className={`h-1.5 w-1.5 rounded-full ${delay.dot}`} />
+            <span
+              className={`inline-flex shrink-0 items-center gap-1 font-bold ${delay.text}`}
+            >
+              ·
+              <span className={`h-1.5 w-1.5 rounded-full ${delay.dot}`} />
               {delay.tag}
             </span>
           )}
@@ -201,7 +263,7 @@ export function DeliveryTrackingCard({
         </span>
       </div>
 
-      {/* Fila 2: Dirección + copiar */}
+      {/* Dirección */}
       <div className="mt-1 flex items-start justify-between gap-1.5">
         <p
           className={`min-w-0 flex-1 font-semibold leading-snug text-neutral-900 ${
@@ -229,7 +291,7 @@ export function DeliveryTrackingCard({
         )}
       </div>
 
-      {/* Fila 3: N° de cadete (protagonista) + nombre truncado + costo */}
+      {/* Cadete + costo */}
       <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-neutral-100 pt-1.5">
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
           {courier ? (
@@ -266,12 +328,14 @@ export function DeliveryTrackingCard({
           )}
 
           {!compact && stop.distanceKm !== null && (
-            <span className="text-neutral-400">· {stop.distanceKm} km</span>
+            <span className="text-neutral-400">
+              · {stop.distanceKm} km
+            </span>
           )}
         </div>
       </div>
 
-      {/* Fila 4: Falla o nota (solo si existen) */}
+      {/* Falla */}
       {failureReason && (
         <p className="mt-1.5 flex items-center gap-1 text-[10px] font-semibold text-red-700">
           <AlertTriangle className="h-3 w-3 shrink-0" />
@@ -279,14 +343,47 @@ export function DeliveryTrackingCard({
         </p>
       )}
 
+      {/* Notas */}
       {!compact && notesText && (
         <p
           className="mt-1 line-clamp-1 text-[10px] text-neutral-500"
           title={notesText}
         >
-          <span className="font-semibold text-[#4A0638]/80">Nota:</span>{" "}
+          <span className="font-semibold text-[#4A0638]/80">
+            Nota:
+          </span>{" "}
           {notesText}
         </p>
+      )}
+
+      {/* Cancelación */}
+      {canCancel && (
+        <div className="mt-2 border-t border-neutral-100 pt-2">
+          <button
+            type="button"
+            onClick={handleCancel}
+            disabled={cancelling}
+            className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-[11px] font-bold text-red-700 transition hover:border-red-300 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {cancelling ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                Cancelando...
+              </>
+            ) : (
+              <>
+                <XCircle className="h-3.5 w-3.5" />
+                Cancelar envío
+              </>
+            )}
+          </button>
+
+          {cancelError && (
+            <p className="mt-1 text-[10px] font-medium text-red-700">
+              {cancelError}
+            </p>
+          )}
+        </div>
       )}
     </article>
   );

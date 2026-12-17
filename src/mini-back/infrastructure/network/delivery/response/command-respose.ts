@@ -1,3 +1,19 @@
+
+export interface CreatedCommandStopResponse {
+  id: string;
+  commandId: string;
+  deliveryCompanyId: string;
+  destinationStatus: string;
+  status: string;
+  destinationAddress: string | null;
+  destinationLatitude: number | null;
+  destinationLongitude: number | null;
+  distanceKm: number | null;
+  paymentAmount: number | null;
+  quotedCost: number | null;
+  notes: string | null;
+}
+
 export interface DeliveryCommandResponse {
   command: {
     commandId: string;
@@ -6,11 +22,9 @@ export interface DeliveryCommandResponse {
     deliveryCompanyId: string;
     logisticsStatus: string;
   };
-  stops: {
-    commandId: string;
-    stopIds: string[];
-  };
+  stops: CreatedCommandStopResponse[];
 }
+
 export interface CommandOriginResponse {
   name: string | null;
   address: string | null;
@@ -61,3 +75,52 @@ export interface CommandListResponse {
 }
 
 export type CommandListItemResponse = CommandListResponse;
+
+
+
+interface BuildCreatedCommandInput {
+  response: DeliveryCommandResponse;
+  origin: CommandOriginResponse;
+  notes: string | null;
+}
+
+export function buildCreatedCommand(
+  input: BuildCreatedCommandInput,
+): CommandListResponse {
+  const { response, origin, notes } = input;
+
+  const now = new Date().toISOString();
+
+  return {
+    id: response.command.commandId,
+    source: response.command.source,
+    logisticsOriginId: response.command.logisticsOriginId,
+    businessId: null,
+    logisticsStatus: response.command.logisticsStatus,
+    businessStatus: null,
+    createdAt: now,
+    updatedAt: now,
+    notes,
+    failureReason: null,
+    origin,
+
+    stops: response.stops.map((stop) => ({
+      id: stop.id,
+
+      destination: {
+        address: stop.destinationAddress,
+        latitude: stop.destinationLatitude,
+        longitude: stop.destinationLongitude,
+        status: stop.destinationStatus,
+      },
+
+      status: stop.status,
+      courier: null,
+      distanceKm: stop.distanceKm,
+      quotedCost: stop.quotedCost,
+      paymentAmount: stop.paymentAmount,
+      notes: stop.notes,
+      failureReason: null,
+    })),
+  };
+}

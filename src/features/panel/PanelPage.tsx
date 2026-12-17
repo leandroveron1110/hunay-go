@@ -20,10 +20,14 @@ import {
 } from "./components/QuickQuoteCard";
 import { fetchCreateCommand } from "@/mini-back/infrastructure/network/delivery/command-api";
 import { CreateStopsDto } from "@/mini-back/infrastructure/network/delivery/request/stops-request";
+import { COMMAND_KEYS } from "@/mini-back/infrastructure/stores/delivery/command.keys";
+import {
+  buildCreatedCommand,
+  CommandListResponse,
+} from "@/mini-back/infrastructure/network/delivery/response/command-respose";
 
 export default function PanelPage() {
   const router = useRouter();
-  const queryClient = useQueryClient();
 
   const [session, setSession] = useState<LoginLogisticsOriginResponse | null>(
     null,
@@ -83,6 +87,8 @@ export default function PanelPage() {
         }
       : undefined;
 
+  const queryClient = useQueryClient();
+
   async function handleCreateDispatch(data: {
     quantity: number;
     address: string | null;
@@ -116,6 +122,7 @@ export default function PanelPage() {
       }),
     );
 
+    // 1. Crear pedido en el backend.
     await fetchCreateCommand({
       deliveryCompanyId: "",
       logisticsOriginId,
