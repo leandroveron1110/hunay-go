@@ -129,42 +129,44 @@ export default function PanelPage() {
   }
 
   return (
-    <main className="min-h-screen w-full bg-[#FAF7F9] text-neutral-900">
-      <header className="border-b border-[#4A0638]/12 bg-white shadow-2xs">
-        <div className="flex w-full items-center justify-between px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#4A0638] text-white shadow-2xs">
+    <main className="min-h-screen w-full overflow-x-hidden bg-[#FAF7F9] text-neutral-900">
+      <header className="sticky top-0 z-30 border-b border-[#4A0638]/12 bg-white/95 backdrop-blur-xs shadow-2xs">
+        <div className="mx-auto flex w-full max-w-7xl flex-col gap-3 px-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          {/* IDENTIDAD DEL LOCAL */}
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#4A0638] text-white shadow-2xs">
               <Bike className="h-5 w-5" />
             </div>
 
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-base font-black tracking-tight text-neutral-900">
+            <div className="min-w-0 flex-1">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="shrink-0 text-base font-black tracking-tight text-neutral-900">
                   Hunay Go
                 </span>
                 {origin?.name && (
-                  <span className="rounded-md bg-[#4A0638]/10 px-2 py-0.5 text-xs font-bold text-[#4A0638]">
+                  <span className="truncate rounded-md bg-[#4A0638]/10 px-2 py-0.5 text-[11px] font-bold text-[#4A0638] sm:text-xs">
                     {origin.name}
                   </span>
                 )}
               </div>
-              <p className="text-xs text-neutral-500">
+              <p className="truncate text-[11px] text-neutral-500 sm:text-xs">
                 {origin?.address || "Panel de envíos en tiempo real"}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          {/* BOTONERA RESPONSIVE */}
+          <div className="grid grid-cols-[1fr_1.25fr_auto] items-center gap-1.5 sm:flex sm:shrink-0 sm:gap-2">
             <button
               type="button"
               onClick={() => setIsQuoteOpen(true)}
               title="Cotizar envío (Alt + C)"
               aria-label="Cotizar envío (Alt + C)"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#4A0638]/20 bg-[#FAF7F9] px-3 py-2 text-xs font-bold text-[#4A0638] transition hover:bg-[#4A0638]/10"
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-[#4A0638]/20 bg-[#FAF7F9] px-2.5 text-xs font-bold text-[#4A0638] transition hover:bg-[#4A0638]/10 sm:h-10 sm:px-3.5"
             >
-              <Calculator className="h-4 w-4" />
-              <span>Cotizar</span>
-              <kbd className="hidden rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-neutral-500 ring-1 ring-[#4A0638]/15 sm:inline">
+              <Calculator className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
+              <span className="truncate">Cotizar</span>
+              <kbd className="hidden rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-neutral-500 ring-1 ring-[#4A0638]/15 lg:inline">
                 Alt+C
               </kbd>
             </button>
@@ -174,11 +176,11 @@ export default function PanelPage() {
               onClick={() => setIsRequestOpen(true)}
               title="Pedir cadete (Alt + N)"
               aria-label="Pedir cadete (Alt + N)"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#4A0638] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#360428]"
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-[#4A0638] px-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#360428] sm:h-10 sm:px-3.5"
             >
-              <Plus className="h-4 w-4" />
-              <span>Pedir cadete</span>
-              <kbd className="hidden rounded bg-white/15 px-1.5 py-0.5 text-[10px] font-semibold text-white/90 sm:inline">
+              <Plus className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
+              <span className="truncate">Pedir cadete</span>
+              <kbd className="hidden rounded bg-white/15 px-1.5 py-0.5 text-[10px] font-semibold text-white/90 lg:inline">
                 Alt+N
               </kbd>
             </button>
@@ -186,26 +188,28 @@ export default function PanelPage() {
             <button
               type="button"
               onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#4A0638]/15 bg-white px-3 py-2 text-xs font-semibold text-neutral-700 transition hover:bg-[#FAF7F9] hover:text-[#4A0638]"
+              title="Salir"
+              aria-label="Salir"
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-[#4A0638]/15 bg-white px-2.5 text-xs font-semibold text-neutral-700 transition hover:bg-[#FAF7F9] hover:text-[#4A0638] sm:h-10 sm:px-3"
             >
-              <LogOut className="h-3.5 w-3.5" />
-              <span>Salir</span>
+              <LogOut className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden xs:inline sm:inline">Salir</span>
             </button>
           </div>
         </div>
       </header>
 
-      <div className="w-full px-3 py-4 sm:px-6">
+      <div className="mx-auto w-full max-w-7xl px-3 py-4 sm:px-6">
         <DeliveryTrackingPanel logisticsOriginId={logisticsOriginId} />
       </div>
 
       {isQuoteOpen && (
         <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/45 p-4 backdrop-blur-[1px]"
+          className="fixed inset-0 z-[100] flex items-end justify-center bg-black/45 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
           onClick={() => setIsQuoteOpen(false)}
         >
           <div
-            className="relative w-full max-w-md"
+            className="relative max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-2xl sm:rounded-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <button
