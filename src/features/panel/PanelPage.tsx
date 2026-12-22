@@ -189,7 +189,6 @@ return (
                   await handleCreateDispatch({
                     quantity: 1,
                     address: null,
-                    note: "Solicitud rápida (1 cadete)",
                   });
                 }}
               />
