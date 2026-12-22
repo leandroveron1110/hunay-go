@@ -25,6 +25,7 @@ import {
   buildCreatedCommand,
   CommandListResponse,
 } from "@/mini-back/infrastructure/network/delivery/response/command-respose";
+import { QuickOneCadetButton } from "./components/QuickOneCadetButton";
 
 export default function PanelPage() {
   const router = useRouter();
@@ -130,78 +131,108 @@ export default function PanelPage() {
       originAddress: origin.address || "",
       originLatitude: Number(origin.latitude),
       originLongitude: Number(origin.longitude),
-      notes: trimmedNote,
       stops,
     });
   }
 
-  return (
+return (
     <main className="min-h-screen w-full overflow-x-hidden bg-[#FAF7F9] text-neutral-900">
-      <header className="sticky top-0 z-30 border-b border-[#4A0638]/12 bg-white/95 backdrop-blur-xs shadow-2xs">
-        <div className="mx-auto flex w-full max-w-7xl flex-col gap-3 px-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          {/* IDENTIDAD DEL LOCAL */}
-          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#4A0638] text-white shadow-2xs">
-              <Bike className="h-5 w-5" />
-            </div>
+      <header className="sticky top-0 z-30 border-b border-[#4A0638]/12 bg-white/95 shadow-2xs backdrop-blur-xs">
+        <div className="mx-auto flex w-full max-w-7xl flex-col gap-2.5 px-3 py-2.5 sm:px-6 sm:py-3">
+          <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+            {/* IDENTIDAD DEL LOCAL */}
+            <div className="flex min-w-0 items-center justify-between gap-2.5">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#4A0638] text-white shadow-2xs">
+                  <Bike className="h-5 w-5" />
+                </div>
 
-            <div className="min-w-0 flex-1">
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="shrink-0 text-base font-black tracking-tight text-neutral-900">
-                  Hunay Go
-                </span>
-                {origin?.name && (
-                  <span className="truncate rounded-md bg-[#4A0638]/10 px-2 py-0.5 text-[11px] font-bold text-[#4A0638] sm:text-xs">
-                    {origin.name}
-                  </span>
-                )}
+                <div className="min-w-0">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="shrink-0 text-sm font-black tracking-tight text-neutral-900 sm:text-base">
+                      Hunay Go
+                    </span>
+                    {origin?.name && (
+                      <span className="truncate rounded-md bg-[#4A0638]/10 px-2 py-0.5 text-[11px] font-bold text-[#4A0638]">
+                        {origin.name}
+                      </span>
+                    )}
+                  </div>
+                  <p className="truncate text-[11px] text-neutral-500">
+                    {origin?.address || "Panel de envíos en tiempo real"}
+                  </p>
+                </div>
               </div>
-              <p className="truncate text-[11px] text-neutral-500 sm:text-xs">
-                {origin?.address || "Panel de envíos en tiempo real"}
-              </p>
+
+              {/* SALIR: separado en móvil para evitar toques accidentales */}
+              <button
+                type="button"
+                onClick={handleLogout}
+                title="Cerrar sesión"
+                aria-label="Cerrar sesión"
+                className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-neutral-200 bg-white px-2.5 text-xs font-semibold text-neutral-600 transition hover:border-neutral-300 hover:bg-neutral-50 hover:text-neutral-900 lg:hidden"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span>Salir</span>
+              </button>
             </div>
-          </div>
 
-          {/* BOTONERA RESPONSIVE */}
-          <div className="grid grid-cols-[1fr_1.25fr_auto] items-center gap-1.5 sm:flex sm:shrink-0 sm:gap-2">
-            <button
-              type="button"
-              onClick={() => setIsQuoteOpen(true)}
-              title="Cotizar envío (Alt + C)"
-              aria-label="Cotizar envío (Alt + C)"
-              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-[#4A0638]/20 bg-[#FAF7F9] px-2.5 text-xs font-bold text-[#4A0638] transition hover:bg-[#4A0638]/10 sm:h-10 sm:px-3.5"
+            {/* BOTONERA DE DESPACHO */}
+            <nav
+              aria-label="Acciones de envío"
+              className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-2"
             >
-              <Calculator className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
-              <span className="truncate">Cotizar</span>
-              <kbd className="hidden rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-neutral-500 ring-1 ring-[#4A0638]/15 lg:inline">
-                Alt+C
-              </kbd>
-            </button>
+              <QuickOneCadetButton
+                className="col-span-2 sm:col-span-1"
+                disabled={!logisticsOriginId || !origin}
+                onRequest={async () => {
+                  await handleCreateDispatch({
+                    quantity: 1,
+                    address: null,
+                    note: "Solicitud rápida (1 cadete)",
+                  });
+                }}
+              />
 
-            <button
-              type="button"
-              onClick={() => setIsRequestOpen(true)}
-              title="Pedir cadete (Alt + N)"
-              aria-label="Pedir cadete (Alt + N)"
-              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-[#4A0638] px-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#360428] sm:h-10 sm:px-3.5"
-            >
-              <Plus className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
-              <span className="truncate">Pedir cadete</span>
-              <kbd className="hidden rounded bg-white/15 px-1.5 py-0.5 text-[10px] font-semibold text-white/90 lg:inline">
-                Alt+N
-              </kbd>
-            </button>
+              <button
+                type="button"
+                onClick={() => setIsRequestOpen(true)}
+                aria-expanded={isRequestOpen}
+                title="Pedir cadete con cantidad o dirección (Alt + N)"
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-[#4A0638] px-3 text-xs font-bold text-white shadow-xs transition hover:bg-[#360428] active:scale-[0.98] sm:h-10 sm:px-3.5"
+              >
+                <Plus className="h-4 w-4 shrink-0" />
+                <span>Pedir cadete</span>
+                <kbd className="hidden rounded bg-white/15 px-1.5 py-0.5 text-[10px] font-semibold text-white/90 xl:inline">
+                  Alt+N
+                </kbd>
+              </button>
 
-            <button
-              type="button"
-              onClick={handleLogout}
-              title="Salir"
-              aria-label="Salir"
-              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-[#4A0638]/15 bg-white px-2.5 text-xs font-semibold text-neutral-700 transition hover:bg-[#FAF7F9] hover:text-[#4A0638] sm:h-10 sm:px-3"
-            >
-              <LogOut className="h-3.5 w-3.5 shrink-0" />
-              <span className="hidden xs:inline sm:inline">Salir</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => setIsQuoteOpen(true)}
+                aria-expanded={isQuoteOpen}
+                title="Cotizar envío (Alt + C)"
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-[#4A0638]/20 bg-[#FAF7F9] px-3 text-xs font-bold text-[#4A0638] transition hover:bg-[#4A0638]/10 active:scale-[0.98] sm:h-10 sm:px-3.5"
+              >
+                <Calculator className="h-4 w-4 shrink-0" />
+                <span>Cotizar</span>
+                <kbd className="hidden rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-neutral-500 ring-1 ring-[#4A0638]/15 xl:inline">
+                  Alt+C
+                </kbd>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleLogout}
+                title="Cerrar sesión"
+                aria-label="Cerrar sesión"
+                className="hidden h-10 items-center justify-center gap-1.5 rounded-xl border border-neutral-200 bg-white px-3 text-xs font-semibold text-neutral-600 transition hover:border-neutral-300 hover:bg-neutral-50 hover:text-neutral-900 lg:inline-flex"
+              >
+                <LogOut className="h-4 w-4 shrink-0" />
+                <span>Salir</span>
+              </button>
+            </nav>
           </div>
         </div>
       </header>
@@ -212,18 +243,21 @@ export default function PanelPage() {
 
       {isQuoteOpen && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Cotizador de envío"
           className="fixed inset-0 z-[100] flex items-end justify-center bg-black/45 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
           onClick={() => setIsQuoteOpen(false)}
         >
           <div
-            className="relative max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-2xl sm:rounded-2xl"
+            className="relative max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <button
               type="button"
               onClick={() => setIsQuoteOpen(false)}
               aria-label="Cerrar cotizador"
-              className="absolute right-3.5 top-3.5 z-10 rounded-lg p-1.5 text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-900"
+              className="absolute right-3 top-2.5 z-10 rounded-lg p-1.5 text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-900"
             >
               <X className="h-4 w-4" />
             </button>

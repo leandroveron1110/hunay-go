@@ -14,6 +14,7 @@ import {
   ArrowRight,
   AlertCircle,
   Package,
+  RefreshCw,
 } from "lucide-react";
 import { EsriProvider } from "leaflet-geosearch";
 import { searchLocation } from "@/utils/search-location";
@@ -228,6 +229,7 @@ export function QuickQuoteCard({
 
   const isBusy = isQuoting || isSubmitting;
   const hasDestination = Boolean(address.trim());
+  const isQuoted = Boolean(quote && hasDestination);
 
   const trailingNumber = useMemo(
     () => extractTrailingNumber(address),
@@ -346,7 +348,7 @@ export function QuickQuoteCard({
 
     const trimmed = address.trim();
     if (!trimmed) {
-      setError("Ingresá una dirección.");
+      setError("Ingresá una dirección para cotizar.");
       return;
     }
 
@@ -369,34 +371,10 @@ export function QuickQuoteCard({
     }
   };
 
-  const handlePrepareRequest = async () => {
+  const handleOpenRequestModal = () => {
     if (isBusy) return;
-
     setSuggestionsOpen(false);
     setError("");
-
-    const trimmed = address.trim();
-
-    if (trimmed && (!hasValidCoordinates(coordinates) || !quote)) {
-      setIsQuoting(true);
-
-      try {
-        const { coords, quoteData } = await resolveQuoteForAddress(
-          trimmed,
-          coordinates,
-        );
-        setCoordinates(coords);
-        setQuote(quoteData);
-        setConfirmModalOpen(true);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "No se pudo cotizar.");
-      } finally {
-        setIsQuoting(false);
-      }
-
-      return;
-    }
-
     setConfirmModalOpen(true);
   };
 
@@ -439,20 +417,13 @@ export function QuickQuoteCard({
   return (
     <>
       <section className="w-full max-w-md overflow-visible rounded-2xl border border-neutral-200 bg-white shadow-sm">
-        {/* HEADER */}
-        <div className="flex items-center gap-3 border-b border-neutral-100 px-5 py-4">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#4A0638] text-white">
-            <Bike className="h-5 w-5" />
-          </div>
-          <div>
-            <h2 className="text-base font-bold text-neutral-900">
-              Solicitar cadete
-            </h2>
-            <p className="text-xs text-neutral-500">Hunay Go</p>
-          </div>
+        {/* HEADER COMPACTO */}
+        <div className="flex items-center gap-2.5 border-b border-neutral-100 px-4 py-3">
+          <Calculator className="h-4 w-4 text-[#4A0638]" />
+          <h2 className="text-sm font-bold text-neutral-900">Cotizar envío</h2>
         </div>
 
-        <div className="space-y-4 p-5">
+        <div className="space-y-4 p-4 sm:p-5">
           {/* DIRECCIÓN */}
           <div ref={autocompleteBoxRef} className="relative space-y-2">
             <label
@@ -511,7 +482,7 @@ export function QuickQuoteCard({
                     void handleQuote();
                   }
                 }}
-                placeholder="Calle y altura o barrio..."
+                placeholder="Calle y altura, barrio o edificio..."
                 autoComplete="off"
                 role="combobox"
                 aria-expanded={showDropdown}
@@ -583,18 +554,11 @@ export function QuickQuoteCard({
                 })}
               </div>
             )}
-
-            {!hasDestination && (
-              <p className="flex items-center gap-1.5 text-[11px] text-neutral-500">
-                <Bike className="h-3.5 w-3.5" />
-                También podés solicitar sin dirección.
-              </p>
-            )}
           </div>
 
-          {/* COTIZACIÓN */}
+          {/* RESULTADO DE COTIZACIÓN */}
           {quote && (
-            <div className="rounded-xl border border-[#4A0638]/15 bg-[#FAF7F9] p-4">
+            <div className="rounded-xl border border-[#4A0638]/20 bg-[#FAF7F9] p-4">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">
                   Tarifa estimada
@@ -612,7 +576,7 @@ export function QuickQuoteCard({
                   {quote.distanceKm.toFixed(2)} km
                 </span>
                 <span className="text-[10px] font-semibold text-emerald-700">
-                  Cotización calculada
+                  Cotización lista
                 </span>
               </div>
             </div>
@@ -637,46 +601,68 @@ export function QuickQuoteCard({
             </div>
           )}
 
-          {/* ACCIONES */}
-          <button
-            type="button"
-            onClick={() => void handlePrepareRequest()}
-            disabled={isBusy}
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#4A0638] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#360428] active:scale-[0.99] disabled:opacity-50"
-          >
-            {isQuoting ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Cotizando...
-              </>
-            ) : (
-              <>
+          {/* ACCIONES: PRIMERO COTIZAR, DESPUÉS SOLICITAR */}
+          {isQuoted ? (
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={handleOpenRequestModal}
+                disabled={isBusy}
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#4A0638] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#360428] active:scale-[0.99] disabled:opacity-50"
+              >
                 <Bike className="h-5 w-5" />
                 Solicitar cadete
                 <ArrowRight className="ml-auto h-4 w-4" />
-              </>
-            )}
-          </button>
+              </button>
 
-          {hasDestination && (
-            <button
-              type="button"
-              onClick={() => void handleQuote()}
-              disabled={isBusy}
-              className="flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-neutral-200 text-xs font-semibold text-neutral-600 transition hover:border-[#4A0638]/30 hover:bg-[#FAF7F9] hover:text-[#4A0638] disabled:opacity-50"
-            >
-              {isQuoting ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Calculator className="h-4 w-4" />
-              )}
-              Cotizar envío
-            </button>
+              <button
+                type="button"
+                onClick={() => void handleQuote()}
+                disabled={isBusy}
+                className="flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-neutral-200 text-xs font-semibold text-neutral-600 transition hover:border-[#4A0638]/30 hover:bg-[#FAF7F9] hover:text-[#4A0638] disabled:opacity-50"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Recotizar
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                onClick={() => void handleQuote()}
+                disabled={isBusy || !hasDestination}
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#4A0638] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#360428] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                {isQuoting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Cotizando...
+                  </>
+                ) : (
+                  <>
+                    <Calculator className="h-4 w-4" />
+                    Cotizar envío
+                  </>
+                )}
+              </button>
+
+              <div className="text-center">
+                <button
+                  type="button"
+                  onClick={handleOpenRequestModal}
+                  disabled={isBusy}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-neutral-500 underline-offset-4 transition hover:text-[#4A0638] hover:underline disabled:opacity-50"
+                >
+                  <Bike className="h-3.5 w-3.5" />
+                  Solicitar sin dirección
+                </button>
+              </div>
+            </div>
           )}
         </div>
       </section>
 
-      {/* MODAL */}
+      {/* MODAL DE CONFIRMACIÓN */}
       {confirmModalOpen && (
         <div
           className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"

@@ -8,8 +8,6 @@ import {
   FileText,
   Loader2,
   MapPin,
-  Minus,
-  Plus,
   X,
 } from "lucide-react";
 import { EsriProvider } from "leaflet-geosearch";
@@ -78,6 +76,8 @@ interface RequestCadetModalProps {
   originCoordinates?: Coordinates;
   pricingConditions?: PricingConditionsInput;
 }
+
+const QUICK_QUANTITIES = [1, 2, 3] as const;
 
 const CDU_BOUNDS = {
   minLat: -32.545,
@@ -230,6 +230,9 @@ export function RequestCadetModal({
   pricingConditions,
 }: RequestCadetModalProps) {
   const [quantity, setQuantity] = useState(1);
+  const [isCustomQuantity, setIsCustomQuantity] = useState(false);
+  const [customQuantityInput, setCustomQuantityInput] = useState("4");
+
   const [address, setAddress] = useState("");
   const [note, setNote] = useState("");
   const [isQuoting, setIsQuoting] = useState(false);
@@ -242,6 +245,7 @@ export function RequestCadetModal({
   const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(0);
 
   const submitButtonRef = useRef<HTMLButtonElement>(null);
+  const customQuantityInputRef = useRef<HTMLInputElement>(null);
   const addressInputRef = useRef<HTMLInputElement>(null);
   const autocompleteBoxRef = useRef<HTMLDivElement>(null);
 
@@ -263,6 +267,8 @@ export function RequestCadetModal({
     if (!isOpen) return;
 
     setQuantity(1);
+    setIsCustomQuantity(false);
+    setCustomQuantityInput("4");
     setAddress("");
     setNote("");
     setError("");
@@ -279,6 +285,17 @@ export function RequestCadetModal({
 
     return () => window.clearTimeout(timeoutId);
   }, [isOpen]);
+
+  useEffect(() => {
+    if (!isCustomQuantity) return;
+
+    const timeoutId = window.setTimeout(() => {
+      customQuantityInputRef.current?.focus();
+      customQuantityInputRef.current?.select();
+    }, 0);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [isCustomQuantity]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -312,6 +329,36 @@ export function RequestCadetModal({
   }, []);
 
   if (!isOpen) return null;
+
+  const effectiveQuantity = isCustomQuantity
+    ? Number.parseInt(customQuantityInput, 10)
+    : quantity;
+
+  const handleSelectPresetQuantity = (value: number) => {
+    setIsCustomQuantity(false);
+    setQuantity(value);
+    setError("");
+  };
+
+  const handleSelectCustomQuantity = () => {
+    setIsCustomQuantity(true);
+    setError("");
+    const parsed = Number.parseInt(customQuantityInput, 10);
+    if (!Number.isFinite(parsed) || parsed < 1) {
+      setCustomQuantityInput("4");
+    }
+  };
+
+  const handleCustomQuantityChange = (rawValue: string) => {
+    const digitsOnly = rawValue.replace(/[^\d]/g, "");
+    setCustomQuantityInput(digitsOnly);
+    setError("");
+
+    const parsed = Number.parseInt(digitsOnly, 10);
+    if (Number.isInteger(parsed) && parsed >= 1) {
+      setQuantity(parsed);
+    }
+  };
 
   const resetQuoteState = () => {
     setCoordinates(null);
@@ -414,8 +461,13 @@ export function RequestCadetModal({
   const handleSubmit = async () => {
     if (isBusy) return;
 
-    if (!Number.isInteger(quantity) || quantity < 1) {
-      setError("La cantidad de cadetes debe ser al menos 1.");
+    const finalQuantity = isCustomQuantity
+      ? Number.parseInt(customQuantityInput, 10)
+      : quantity;
+
+    if (!Number.isInteger(finalQuantity) || finalQuantity < 1) {
+      setError("Indicá una cantidad de cadetes válida (mínimo 1).");
+      customQuantityInputRef.current?.focus();
       return;
     }
 
@@ -444,14 +496,16 @@ export function RequestCadetModal({
       const activeQuote = trimmedAddress ? finalQuote : null;
 
       await onSubmit({
-        quantity,
+        quantity: finalQuantity,
         address: trimmedAddress || null,
         note: note.trim(),
         coordinates: activeCoordinates,
         quote: activeQuote,
         price: activeQuote ? activeQuote.price : null,
         distanceKm: activeQuote ? activeQuote.distanceKm : null,
-        destinationLatitude: activeCoordinates ? activeCoordinates.latitude : null,
+        destinationLatitude: activeCoordinates
+          ? activeCoordinates.latitude
+          : null,
         destinationLongitude: activeCoordinates
           ? activeCoordinates.longitude
           : null,
@@ -470,53 +524,49 @@ export function RequestCadetModal({
     }
   };
 
+  const submitLabelQuantity =
+    Number.isInteger(effectiveQuantity) && effectiveQuantity >= 1
+      ? effectiveQuantity
+      : 1;
+
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/45 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-[100] flex items-end justify-center bg-black/45 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
       onClick={() => !isBusy && onClose()}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="request-cadet-title"
-        className="w-full max-w-md overflow-hidden rounded-2xl border border-[#4A0638]/15 bg-white shadow-2xl"
+        className="flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl border border-[#4A0638]/15 bg-white shadow-2xl sm:rounded-2xl"
         onClick={(event) => event.stopPropagation()}
       >
-        {/* HEADER */}
-        <div className="flex items-center justify-between border-b border-neutral-100 bg-[#FAF7F9] px-5 py-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#4A0638] text-white">
-              <Bike className="h-5 w-5" />
-            </div>
-
-            <div>
-              <h2
-                id="request-cadet-title"
-                className="text-base font-bold text-neutral-900"
-              >
-                Solicitar cadete
-              </h2>
-
-              <p className="text-xs text-neutral-500">
-                Indicá la cantidad y los detalles de la solicitud.
-              </p>
-            </div>
+        {/* HEADER (compacto) */}
+        <div className="flex shrink-0 items-center justify-between border-b border-neutral-100 bg-[#FAF7F9] px-4 py-2.5 sm:px-5 sm:py-3">
+          <div className="flex items-center gap-2">
+            <Bike className="h-4 w-4 text-[#4A0638]" />
+            <h2
+              id="request-cadet-title"
+              className="text-sm font-bold text-neutral-900 sm:text-base"
+            >
+              Solicitar cadete
+            </h2>
           </div>
 
           <button
             type="button"
             onClick={onClose}
             disabled={isBusy}
-            className="rounded-lg p-2 text-neutral-500 transition hover:bg-neutral-200/60 hover:text-neutral-900 disabled:opacity-50"
+            className="rounded-lg p-1.5 text-neutral-500 transition hover:bg-neutral-200/60 hover:text-neutral-900 disabled:opacity-50"
             aria-label="Cerrar modal"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* FORMULARIO */}
+        {/* FORMULARIO (scrolleable si el teclado ocupa pantalla) */}
         <div
-          className="space-y-4 p-5"
+          className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5"
           onKeyDown={(event) => {
             if (
               event.key !== "Enter" ||
@@ -532,45 +582,98 @@ export function RequestCadetModal({
             void handleSubmit();
           }}
         >
-          {/* CANTIDAD */}
+          {/* CANTIDAD (GRID RÁPIDA + OTRO) */}
           <div>
             <label className="mb-2 block text-xs font-bold uppercase tracking-wide text-[#4A0638]">
               Cantidad de cadetes <span className="text-red-500">*</span>
             </label>
 
-            <div className="flex items-center justify-center gap-6 rounded-xl border border-[#4A0638]/12 bg-[#FAF7F9] p-3.5">
+            <div
+              role="group"
+              aria-label="Cantidad de cadetes"
+              className="grid grid-cols-4 gap-2 rounded-xl border border-[#4A0638]/12 bg-[#FAF7F9] p-2"
+            >
+              {QUICK_QUANTITIES.map((value) => {
+                const isSelected = !isCustomQuantity && quantity === value;
+
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={isSelected}
+                    disabled={isBusy}
+                    onClick={() => handleSelectPresetQuantity(value)}
+                    className={`flex h-12 flex-col items-center justify-center rounded-xl border text-center transition active:scale-95 disabled:opacity-45 ${
+                      isSelected
+                        ? "border-[#4A0638] bg-[#4A0638] text-white shadow-xs"
+                        : "border-[#4A0638]/15 bg-white text-neutral-900 hover:border-[#4A0638]/40 hover:bg-[#FAF7F9]"
+                    }`}
+                  >
+                    <span className="text-lg font-black leading-none tabular-nums">
+                      {value}
+                    </span>
+                    <span
+                      className={`mt-0.5 text-[10px] font-semibold ${
+                        isSelected ? "text-white/85" : "text-neutral-500"
+                      }`}
+                    >
+                      {value === 1 ? "cadete" : "cadetes"}
+                    </span>
+                  </button>
+                );
+              })}
+
               <button
                 type="button"
-                onClick={() =>
-                  setQuantity((current) => Math.max(1, current - 1))
-                }
-                disabled={isBusy || quantity <= 1}
-                className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#4A0638]/20 bg-white text-[#4A0638] transition hover:bg-[#4A0638] hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
-                aria-label="Reducir cantidad"
-              >
-                <Minus className="h-4 w-4" />
-              </button>
-
-              <span
-                className="min-w-10 text-center text-3xl font-black tabular-nums text-neutral-900"
-                aria-live="polite"
-              >
-                {quantity}
-              </span>
-
-              <button
-                type="button"
-                onClick={() => setQuantity((current) => current + 1)}
+                aria-pressed={isCustomQuantity}
                 disabled={isBusy}
-                className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#4A0638]/20 bg-white text-[#4A0638] transition hover:bg-[#4A0638] hover:text-white disabled:opacity-40"
-                aria-label="Aumentar cantidad"
+                onClick={handleSelectCustomQuantity}
+                className={`flex h-12 flex-col items-center justify-center rounded-xl border text-center transition active:scale-95 disabled:opacity-45 ${
+                  isCustomQuantity
+                    ? "border-[#4A0638] bg-[#4A0638] text-white shadow-xs"
+                    : "border-[#4A0638]/15 bg-white text-[#4A0638] hover:border-[#4A0638]/40 hover:bg-[#FAF7F9]"
+                }`}
               >
-                <Plus className="h-4 w-4" />
+                <span className="text-sm font-extrabold leading-none">
+                  Otro
+                </span>
+                <span
+                  className={`mt-0.5 text-[10px] font-semibold ${
+                    isCustomQuantity ? "text-white/85" : "text-neutral-500"
+                  }`}
+                >
+                  4 o más
+                </span>
               </button>
             </div>
+
+            {isCustomQuantity && (
+              <div className="mt-2.5 flex items-center gap-3 rounded-xl border border-[#4A0638]/20 bg-white px-3.5 py-2.5">
+                <label
+                  htmlFor="custom-cadet-quantity"
+                  className="text-xs font-semibold text-neutral-700"
+                >
+                  ¿Cuántos necesitás?
+                </label>
+                <input
+                  ref={customQuantityInputRef}
+                  id="custom-cadet-quantity"
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  value={customQuantityInput}
+                  onChange={(event) =>
+                    handleCustomQuantityChange(event.target.value)
+                  }
+                  disabled={isBusy}
+                  placeholder="Ej. 4"
+                  className="ml-auto w-24 rounded-lg border border-neutral-300 bg-[#FAF7F9] px-3 py-1.5 text-center text-base font-black tabular-nums text-neutral-900 outline-none transition focus:border-[#4A0638] focus:bg-white focus:ring-2 focus:ring-[#4A0638]/15 disabled:opacity-50"
+                />
+              </div>
+            )}
           </div>
 
-          {/* DIRECCIÓN OPCIONAL + BOTÓN COTIZAR ENVÍO */}
+          {/* DIRECCIÓN OPCIONAL + COTIZAR */}
           <div ref={autocompleteBoxRef} className="relative">
             <div className="mb-1.5 flex items-center justify-between gap-2">
               <label
@@ -578,105 +681,116 @@ export function RequestCadetModal({
                 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#4A0638]"
               >
                 <MapPin className="h-3.5 w-3.5" />
-                Dirección o barrio
-                <span className="font-normal lowercase text-neutral-400">
-                  (opcional)
-                </span>
+                ¿A dónde va?
               </label>
+              <span className="rounded-md bg-neutral-100 px-2 py-0.5 text-[10px] font-semibold text-neutral-600">
+                Opcional
+              </span>
+            </div>
+
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <div className="relative flex-1">
+                <input
+                  ref={addressInputRef}
+                  id="cadet-address"
+                  type="text"
+                  value={address}
+                  onChange={(event) => {
+                    setAddress(event.target.value);
+                    resetQuoteState();
+                    setSuggestionsOpen(true);
+                    setActiveSuggestionIndex(0);
+                  }}
+                  onFocus={() => setSuggestionsOpen(true)}
+                  onKeyDown={(event) => {
+                    if (!showDropdown) return;
+
+                    if (event.key === "ArrowDown") {
+                      event.preventDefault();
+                      setActiveSuggestionIndex((prev) =>
+                        Math.min(prev + 1, suggestions.length - 1),
+                      );
+                      return;
+                    }
+
+                    if (event.key === "ArrowUp") {
+                      event.preventDefault();
+                      setActiveSuggestionIndex((prev) => Math.max(prev - 1, 0));
+                      return;
+                    }
+
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      const chosen =
+                        suggestions[activeSuggestionIndex] ?? suggestions[0];
+                      if (chosen) {
+                        applySuggestion(chosen);
+                      }
+                    }
+                  }}
+                  placeholder="Calle, barrio o edificio (ej. 25 de Mayo 123, Edificio Guay...)"
+                  autoComplete="off"
+                  role="combobox"
+                  aria-expanded={showDropdown}
+                  aria-controls="cadet-address-suggestions"
+                  aria-autocomplete="list"
+                  disabled={isBusy}
+                  className="w-full rounded-xl border border-neutral-200 bg-white px-3.5 py-2.5 pr-9 text-sm text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-[#4A0638] focus:ring-2 focus:ring-[#4A0638]/15 disabled:bg-neutral-50"
+                />
+
+                {address && !isBusy && (
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setAddress("");
+                      resetQuoteState();
+                      setSuggestionsOpen(false);
+                      addressInputRef.current?.focus();
+                    }}
+                    aria-label="Limpiar dirección"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-neutral-400 hover:bg-[#FAF7F9] hover:text-[#4A0638]"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
 
               <button
                 type="button"
                 onClick={() => void handleQuoteShipping()}
                 disabled={isBusy || !address.trim()}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#4A0638]/25 bg-[#FAF7F9] px-2.5 py-1 text-[11px] font-bold text-[#4A0638] transition hover:bg-[#4A0638] hover:text-white disabled:cursor-not-allowed disabled:opacity-45"
+                className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#4A0638]/25 bg-[#FAF7F9] px-3.5 text-xs font-bold text-[#4A0638] transition hover:bg-[#4A0638] hover:text-white active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 sm:h-auto"
               >
                 {isQuoting ? (
                   <>
-                    <Loader2 className="h-3 w-3 animate-spin" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     Cotizando...
                   </>
                 ) : (
                   <>
-                    <Calculator className="h-3 w-3" />
-                    Cotizar envío
+                    <Calculator className="h-3.5 w-3.5" />
+                    Ver precio
                   </>
                 )}
               </button>
             </div>
 
-            <div className="relative">
-              <input
-                ref={addressInputRef}
-                id="cadet-address"
-                type="text"
-                value={address}
-                onChange={(event) => {
-                  setAddress(event.target.value);
-                  resetQuoteState();
-                  setSuggestionsOpen(true);
-                  setActiveSuggestionIndex(0);
-                }}
-                onFocus={() => setSuggestionsOpen(true)}
-                onKeyDown={(event) => {
-                  if (!showDropdown) return;
-
-                  if (event.key === "ArrowDown") {
-                    event.preventDefault();
-                    setActiveSuggestionIndex((prev) =>
-                      Math.min(prev + 1, suggestions.length - 1),
-                    );
-                    return;
-                  }
-
-                  if (event.key === "ArrowUp") {
-                    event.preventDefault();
-                    setActiveSuggestionIndex((prev) => Math.max(prev - 1, 0));
-                    return;
-                  }
-
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    const chosen =
-                      suggestions[activeSuggestionIndex] ?? suggestions[0];
-                    if (chosen) {
-                      applySuggestion(chosen);
-                    }
-                  }
-                }}
-                placeholder="Ej. 25 de Mayo 123, 9 del norte, Rincón..."
-                autoComplete="off"
-                role="combobox"
-                aria-expanded={showDropdown}
-                aria-controls="cadet-address-suggestions"
-                aria-autocomplete="list"
-                disabled={isBusy}
-                className="w-full rounded-xl border border-neutral-200 bg-white px-3.5 py-2.5 pr-9 text-sm text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-[#4A0638] focus:ring-2 focus:ring-[#4A0638]/15 disabled:bg-neutral-50"
-              />
-
-              {address && !isBusy && (
-                <button
-                  type="button"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    setAddress("");
-                    resetQuoteState();
-                    setSuggestionsOpen(false);
-                    addressInputRef.current?.focus();
-                  }}
-                  aria-label="Limpiar dirección"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-neutral-400 hover:bg-[#FAF7F9] hover:text-[#4A0638]"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
+            <p className="mt-1.5 text-[11px] leading-snug text-neutral-500">
+              Si todavía no sabés la dirección,{" "}
+              <span className="font-semibold text-neutral-700">
+                dejalo en blanco
+              </span>{" "}
+              y pedí el cadete igual. También podés escribir un lugar libre si
+              no sale en la lista.
+            </p>
 
             {showDropdown && (
               <div
                 id="cadet-address-suggestions"
                 role="listbox"
-                className="absolute left-0 right-0 z-20 mt-1.5 max-h-52 overflow-y-auto rounded-xl border border-[#4A0638]/20 bg-white shadow-xl"
+                className="absolute left-0 right-0 z-20 mt-1 max-h-48 overflow-y-auto rounded-xl border border-[#4A0638]/20 bg-white shadow-xl"
               >
                 {suggestions.map((item, index) => {
                   const isSelected = index === activeSuggestionIndex;
@@ -691,7 +805,7 @@ export function RequestCadetModal({
                       onMouseDown={(e) => e.preventDefault()}
                       onMouseEnter={() => setActiveSuggestionIndex(index)}
                       onClick={() => applySuggestion(item)}
-                      className={`flex w-full items-center justify-between gap-2 border-b border-neutral-100 px-3 py-2 text-left transition last:border-b-0 ${
+                      className={`flex w-full items-center justify-between gap-2 border-b border-neutral-100 px-3 py-2.5 text-left transition last:border-b-0 ${
                         isSelected
                           ? "bg-[#FAF7F9] text-[#4A0638]"
                           : "text-neutral-800 hover:bg-[#FAF7F9]/60"
@@ -732,13 +846,17 @@ export function RequestCadetModal({
 
           {/* RESULTADO DE COTIZACIÓN */}
           {quote && (
-            <div className="rounded-xl border border-[#4A0638]/15 bg-[#FAF7F9] px-3.5 py-2.5 text-xs text-neutral-800">
-              <div className="flex items-center justify-between font-bold text-[#4A0638]">
-                <span>Precio del envío</span>
-                <span>${quote.price.toFixed(2)}</span>
+            <div className="rounded-xl border border-[#4A0638]/20 bg-[#FAF7F9] px-3.5 py-3 text-xs text-neutral-800">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-[#4A0638]">
+                  Precio estimado
+                </span>
+                <span className="text-base font-black tabular-nums text-[#4A0638]">
+                  ${quote.price.toFixed(0)}
+                </span>
               </div>
               <p className="mt-0.5 text-[11px] text-neutral-500">
-                Distancia: {quote.distanceKm.toFixed(2)} km (
+                Distancia aprox.: {quote.distanceKm.toFixed(2)} km (
                 {quote.distanceCalculationMethod})
               </p>
             </div>
@@ -746,22 +864,24 @@ export function RequestCadetModal({
 
           {/* NOTA OPCIONAL */}
           <div>
-            <label
-              htmlFor="cadet-note"
-              className="mb-1.5 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#4A0638]"
-            >
-              <FileText className="h-3.5 w-3.5" />
-              Nota
-              <span className="font-normal lowercase text-neutral-400">
-                (opcional)
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label
+                htmlFor="cadet-note"
+                className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#4A0638]"
+              >
+                <FileText className="h-3.5 w-3.5" />
+                Nota para el cadete
+              </label>
+              <span className="rounded-md bg-neutral-100 px-2 py-0.5 text-[10px] font-semibold text-neutral-600">
+                Opcional
               </span>
-            </label>
+            </div>
 
             <textarea
               id="cadet-note"
               value={note}
               onChange={(event) => setNote(event.target.value)}
-              placeholder="Agregá alguna indicación para el cadete..."
+              placeholder="Ej. Piso 2 depto B, llevar vuelto de $10.000, o nombre del edificio..."
               rows={2}
               disabled={isBusy}
               className="w-full resize-none rounded-xl border border-neutral-200 bg-white px-3.5 py-2.5 text-sm text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-[#4A0638] focus:ring-2 focus:ring-[#4A0638]/15 disabled:bg-neutral-50"
@@ -779,13 +899,13 @@ export function RequestCadetModal({
           )}
         </div>
 
-        {/* ACCIONES */}
-        <div className="flex gap-2.5 border-t border-neutral-100 bg-[#FAF7F9] px-5 py-3.5">
+        {/* ACCIONES (fijo abajo) */}
+        <div className="flex shrink-0 gap-2.5 border-t border-neutral-100 bg-[#FAF7F9] px-4 py-3.5 sm:px-5">
           <button
             type="button"
             onClick={onClose}
             disabled={isBusy}
-            className="flex-1 rounded-xl border border-neutral-200 bg-white px-4 py-2.5 text-xs font-semibold text-neutral-700 transition hover:bg-neutral-50 disabled:opacity-50"
+            className="flex-1 rounded-xl border border-neutral-200 bg-white px-4 py-3 text-xs font-semibold text-neutral-700 transition hover:bg-neutral-50 disabled:opacity-50"
           >
             Cancelar
           </button>
@@ -794,8 +914,8 @@ export function RequestCadetModal({
             ref={submitButtonRef}
             type="button"
             onClick={() => void handleSubmit()}
-            disabled={isBusy || quantity < 1}
-            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#4A0638] px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#360428] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={isBusy || submitLabelQuantity < 1}
+            className="flex flex-[1.6] items-center justify-center gap-2 rounded-xl bg-[#4A0638] px-4 py-3 text-xs font-bold text-white shadow-xs transition hover:bg-[#360428] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isSubmitting ? (
               <>
@@ -805,7 +925,10 @@ export function RequestCadetModal({
             ) : (
               <>
                 <Bike className="h-4 w-4" />
-                Solicitar
+                Solicitar{" "}
+                {submitLabelQuantity === 1
+                  ? "cadete"
+                  : `${submitLabelQuantity} cadetes`}
               </>
             )}
           </button>
