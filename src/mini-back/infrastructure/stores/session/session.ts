@@ -1,3 +1,4 @@
+
 export interface LogisticsOrigin {
   id: string;
   name: string;
@@ -24,14 +25,18 @@ export interface LoginLogisticsOriginResponse {
 }
 
 const SESSION_KEY = "hunay_go_session";
+const SESSION_MIGRATION_KEY = "hunay_session_migrated";
 
 export function saveSession(session: LoginLogisticsOriginResponse): void {
   if (typeof window === "undefined") return;
+
   localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  localStorage.setItem(SESSION_MIGRATION_KEY, "true");
 }
 
 export function getSession(): LoginLogisticsOriginResponse | null {
   if (typeof window === "undefined") return null;
+
   const raw = localStorage.getItem(SESSION_KEY);
   if (!raw) return null;
 
@@ -45,5 +50,6 @@ export function getSession(): LoginLogisticsOriginResponse | null {
 
 export function clearSession(): void {
   if (typeof window === "undefined") return;
+
   localStorage.removeItem(SESSION_KEY);
 }
