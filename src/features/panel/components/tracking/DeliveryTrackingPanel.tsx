@@ -185,7 +185,7 @@ const handleNotifyBase = async (payload: {
   await notifyBaseDelay({
     ...payload,
     logisticsOriginId,
-    deliveryBaseId: "3260386a-2d8b-4d33-afdf-c0f8a3deea22",
+    deliveryBaseId: "cf4cac8c-1582-477d-b497-1c8020bdd6c8",
   });
 };
 

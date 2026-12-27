@@ -7,7 +7,7 @@ import {
 } from "./response/command-respose";
 
 export async function fetchCreateCommand(dto: CreateCommandDto) {
-  dto.deliveryCompanyId = "3260386a-2d8b-4d33-afdf-c0f8a3deea22";
+  dto.deliveryCompanyId = "cf4cac8c-1582-477d-b497-1c8020bdd6c8";
   return await apiPost<DeliveryCommandResponse>(
     `delivery-commands-v2/business`,
     dto,
